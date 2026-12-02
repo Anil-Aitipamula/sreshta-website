@@ -46,7 +46,14 @@ export default function AddProductsPanel({
   const [form, setForm] = useState<CatalogFormValues>(emptyCatalogForm({ group: defaultGroup }));
   const [saving, setSaving] = useState(false);
   const [pendingPhotos, setPendingPhotos] = useState<Array<{ dataUrl: string; fileName: string }>>([]);
+  const [photoError, setPhotoError] = useState<string | null>(null);
+  const [panelStatus, setPanelStatus] = useState<{
+    tone: 'success' | 'error';
+    text: string;
+    details?: string[];
+  } | null>(null);
   const [sheetUploading, setSheetUploading] = useState(false);
+  const [updateExisting, setUpdateExisting] = useState(false);
   const sheetRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -58,17 +65,20 @@ export default function AddProductsPanel({
 
   return (
     <div className="bg-white rounded-[32px] p-8 shadow-sm border border-gray-100 mb-10">
-      <div className="flex items-center gap-6 mb-8 border-b border-gray-100">
+      <div className="flex items-center gap-6 mb-6 border-b border-gray-100">
         {(
           [
             ['product', 'Add product'],
-            ['excel', 'Excel upload'],
+            ['excel', 'Bulk Excel / CSV upload'],
           ] as const
         ).map(([id, label]) => (
           <button
             key={id}
             type="button"
-            onClick={() => setInnerTab(id)}
+            onClick={() => {
+              setInnerTab(id);
+              setPanelStatus(null);
+            }}
             className={`pb-3 text-[11px] font-black uppercase tracking-widest ${
               innerTab === id ? 'text-navy border-b-2 border-navy' : 'text-gray-400'
             }`}
@@ -88,27 +98,72 @@ export default function AddProductsPanel({
         ) : null}
       </div>
 
+      {panelStatus ? (
+        <div
+          className={`mb-6 rounded-2xl border px-4 py-3 text-sm ${
+            panelStatus.tone === 'error'
+              ? 'bg-rose-50 border-rose-200 text-rose-700'
+              : 'bg-emerald-50 border-emerald-200 text-emerald-800'
+          }`}
+        >
+          <p className="font-semibold">{panelStatus.text}</p>
+          {panelStatus.details?.length ? (
+            <ul className="mt-2 list-disc pl-5 space-y-0.5 text-xs">
+              {panelStatus.details.map((line, i) => (
+                <li key={i}>{line}</li>
+              ))}
+            </ul>
+          ) : null}
+        </div>
+      ) : null}
+
       {innerTab === 'product' ? (
         <form
           onSubmit={async (e) => {
             e.preventDefault();
+            const resolvedGroup = (lockGroup ? defaultGroup || form.group : form.group).trim();
+            if (!resolvedGroup) {
+              const msg = 'Please select or add a Category before saving.';
+              setPanelStatus({ tone: 'error', text: msg });
+              onMessage(msg);
+              return;
+            }
             setSaving(true);
+            setPanelStatus(null);
+            setPhotoError(null);
             onMessage(null);
             try {
               const payload = formToPayload({
                 ...form,
-                group: lockGroup ? defaultGroup || form.group : form.group,
+                group: resolvedGroup,
               });
               const created = await createCatalogItem(payload);
+              const failedPhotos: string[] = [];
               for (const photo of pendingPhotos) {
-                await uploadWebsiteImage(created.tag_number, photo);
+                try {
+                  await uploadWebsiteImage(created.tag_number, photo);
+                } catch (imgErr) {
+                  failedPhotos.push(
+                    `${photo.fileName}: ${imgErr instanceof Error ? imgErr.message : 'upload failed'}`,
+                  );
+                }
               }
               setPendingPhotos([]);
-              onMessage(`Added ${created.tag_number}`);
-              setForm(emptyCatalogForm({ group: defaultGroup || form.group }));
+              setForm(emptyCatalogForm({ group: defaultGroup || resolvedGroup }));
+              if (failedPhotos.length) {
+                const msg = `Added ${created.tag_number}, but ${failedPhotos.length} photo(s) failed to upload.`;
+                setPanelStatus({ tone: 'error', text: msg, details: failedPhotos });
+                onMessage(msg);
+              } else {
+                const msg = `Added ${created.tag_number} in ${resolvedGroup}.`;
+                setPanelStatus({ tone: 'success', text: msg });
+                onMessage(msg);
+              }
               onDone();
             } catch (err) {
-              onMessage(err instanceof Error ? err.message : 'Failed to add product');
+              const msg = err instanceof Error ? err.message : 'Failed to add product';
+              setPanelStatus({ tone: 'error', text: msg });
+              onMessage(msg);
             } finally {
               setSaving(false);
             }
@@ -118,7 +173,7 @@ export default function AddProductsPanel({
           <p className="text-sm text-gray-500">
             {categoryHint
               ? `This product will be added to ${categoryHint}.`
-              : 'Choose category in the form, or add a new one from the dropdown.'}
+              : 'Choose a category in the form, or pick "Add new…" in the dropdown to create one.'}
           </p>
           <CatalogItemForm
             values={form}
@@ -133,11 +188,14 @@ export default function AddProductsPanel({
             <ProductPhotoButtons
               disabled={saving || pendingPhotos.length >= MAX_PRODUCT_IMAGES}
               onReady={(dataUrl, fileName) => {
+                setPhotoError(null);
                 setPendingPhotos((prev) =>
                   prev.length >= MAX_PRODUCT_IMAGES ? prev : [...prev, { dataUrl, fileName }],
                 );
               }}
+              onError={(msg) => setPhotoError(msg)}
             />
+            {photoError ? <p className="text-xs text-rose-600">{photoError}</p> : null}
             {pendingPhotos.length ? (
               <ul className="flex flex-wrap gap-3">
                 {pendingPhotos.map((photo, i) => (
@@ -176,17 +234,31 @@ export default function AddProductsPanel({
               </>
             ) : (
               <>
-                Download the Excel template. Keep the <strong>Category</strong> column — each row is
-                placed in that category. Required: Category, Tag Number, Name.
+                Download the Excel template or upload any <code>.xlsx</code>, <code>.xls</code>, or{' '}
+                <code>.csv</code> file. Required columns: <strong>Category</strong>,{' '}
+                <strong>Tag Number</strong>, and <strong>Name</strong>.
               </>
             )}
           </p>
+          <label className="inline-flex items-center gap-2 text-xs text-gray-600 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={updateExisting}
+              onChange={(e) => setUpdateExisting(e.target.checked)}
+              className="rounded border-gray-300 text-navy"
+            />
+            <span>Update existing products if Tag Number already exists</span>
+          </label>
           <div className="flex flex-wrap gap-3">
             <button
               type="button"
               className={addProductsBtn}
               onClick={() =>
-                downloadCatalogTemplate(categoryHint || undefined).catch((err) => onMessage(err.message))
+                downloadCatalogTemplate(categoryHint || undefined).catch((err) => {
+                  const msg = err instanceof Error ? err.message : 'Download failed';
+                  setPanelStatus({ tone: 'error', text: msg });
+                  onMessage(msg);
+                })
               }
             >
               Download template
@@ -197,7 +269,7 @@ export default function AddProductsPanel({
               onClick={() => sheetRef.current?.click()}
               disabled={sheetUploading}
             >
-              {sheetUploading ? 'Uploading…' : 'Choose Excel file'}
+              {sheetUploading ? 'Uploading…' : 'Choose Excel / CSV file'}
             </button>
             <input
               ref={sheetRef}
@@ -208,16 +280,27 @@ export default function AddProductsPanel({
                 const file = e.target.files?.[0];
                 if (!file) return;
                 setSheetUploading(true);
+                setPanelStatus(null);
                 onMessage(null);
                 try {
                   const result = await importCatalogSpreadsheet(file, {
                     defaultCategory: categoryHint || undefined,
                     forceCategory: Boolean(categoryHint),
+                    updateExisting,
                   });
-                  onMessage([result.message, ...(result.errors || []).slice(0, 8)].filter(Boolean).join(' '));
-                  onDone();
+                  const hasErrors = Array.isArray(result.errors) && result.errors.length > 0;
+                  const affected = (result.created || 0) + (result.updated || 0);
+                  setPanelStatus({
+                    tone: affected === 0 && hasErrors ? 'error' : 'success',
+                    text: result.message,
+                    details: (result.errors || []).slice(0, 12),
+                  });
+                  onMessage([result.message, ...(result.errors || []).slice(0, 5)].filter(Boolean).join(' '));
+                  if (affected > 0) onDone();
                 } catch (err) {
-                  onMessage(err instanceof Error ? err.message : 'Upload failed');
+                  const msg = err instanceof Error ? err.message : 'Upload failed';
+                  setPanelStatus({ tone: 'error', text: msg });
+                  onMessage(msg);
                 } finally {
                   setSheetUploading(false);
                   e.target.value = '';

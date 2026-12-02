@@ -3,12 +3,14 @@ import { db } from '../db/index.js';
 import { siteContent } from '../db/schema.js';
 
 let contentCache: Record<string, unknown> = {};
-let lastFetchTime = 0;
+const keyLoadedAt: Record<string, number> = {};
+let allLoadedAt = 0;
 const CACHE_TTL_MS = 20_000; // 20 seconds warm cache
 
 export async function getContent<T = unknown>(key: string, fallback: T): Promise<T> {
   const now = Date.now();
-  if (now - lastFetchTime < CACHE_TTL_MS && key in contentCache) {
+  const loadedAt = keyLoadedAt[key] || 0;
+  if (now - loadedAt < CACHE_TTL_MS && key in contentCache) {
     const val = contentCache[key];
     return val === null || val === undefined ? (null as T) : (val as T);
   }
@@ -26,8 +28,9 @@ export async function getContent<T = unknown>(key: string, fallback: T): Promise
         return null as T;
       }
       contentCache[key] = rows[0].data;
+      keyLoadedAt[key] = Date.now();
       return rows[0].data as T;
-    } catch (err: any) {
+    } catch {
       if (attempt === 1) {
         await new Promise((r) => setTimeout(r, 300));
         continue;
@@ -45,9 +48,6 @@ export async function getContent<T = unknown>(key: string, fallback: T): Promise
 }
 
 export async function setContent(key: string, data: unknown): Promise<void> {
-  contentCache[key] = data;
-  lastFetchTime = Date.now();
-
   await db
     .insert(siteContent)
     .values({ key, data, updatedAt: new Date() })
@@ -55,11 +55,17 @@ export async function setContent(key: string, data: unknown): Promise<void> {
       target: siteContent.key,
       set: { data, updatedAt: new Date() },
     });
+
+  contentCache[key] = data;
+  keyLoadedAt[key] = Date.now();
+  if (allLoadedAt > 0) {
+    allLoadedAt = Date.now();
+  }
 }
 
 export async function getAllContent(): Promise<Record<string, unknown>> {
   const now = Date.now();
-  if (now - lastFetchTime < CACHE_TTL_MS && Object.keys(contentCache).length > 0) {
+  if (now - allLoadedAt < CACHE_TTL_MS && Object.keys(contentCache).length > 0) {
     return { ...contentCache };
   }
 
@@ -67,16 +73,20 @@ export async function getAllContent(): Promise<Record<string, unknown>> {
     try {
       const rows = await db.select().from(siteContent);
       const out: Record<string, unknown> = {};
-      for (const row of rows) out[row.key] = row.data;
+      const fetchedAt = Date.now();
+      for (const row of rows) {
+        out[row.key] = row.data;
+        keyLoadedAt[row.key] = fetchedAt;
+      }
       contentCache = out;
-      lastFetchTime = Date.now();
+      allLoadedAt = fetchedAt;
       return out;
-    } catch (err: any) {
+    } catch (err) {
       if (attempt === 1) {
         await new Promise((r) => setTimeout(r, 300));
         continue;
       }
-      if (Object.keys(contentCache).length > 0) {
+      if (allLoadedAt > 0 && Object.keys(contentCache).length > 0) {
         console.warn('[content] Database timed out for getAllContent, serving warm cache');
         return { ...contentCache };
       }

@@ -75,7 +75,7 @@ export default function ErpGroupsPanel({ title, description }: Props) {
     async function load() {
       try {
         const [payload, images] = await Promise.all([
-          fetchCatalogFilters(),
+          fetchCatalogFilters({ admin_bypass: 'true' }),
           fetchGroupImages().catch(() => ({})),
         ]);
         if (cancelled) return;

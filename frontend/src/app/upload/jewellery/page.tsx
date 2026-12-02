@@ -1,10 +1,11 @@
 'use client';
 
-import { useState, useEffect, useRef, useMemo } from 'react';
+import { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import Header from '@/components/Header';
 import Link from 'next/link';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
+  createCatalogGroup,
   deleteCatalogGroup,
   fetchCatalog,
   fetchCatalogFilters,
@@ -32,6 +33,11 @@ export default function JewelleryEditor() {
   const [importing, setImporting] = useState(false);
   const [importMessage, setImportMessage] = useState<string | null>(null);
   const [panel, setPanel] = useState(false);
+  const [categoryPanelOpen, setCategoryPanelOpen] = useState(false);
+  const [newCategoryName, setNewCategoryName] = useState('');
+  const [newCategoryFile, setNewCategoryFile] = useState<File | null>(null);
+  const [creatingCategory, setCreatingCategory] = useState(false);
+  const [categoryError, setCategoryError] = useState<string | null>(null);
   const [labelsOpen, setLabelsOpen] = useState(false);
   const [categoryQuery, setCategoryQuery] = useState('');
   const [suggestions, setSuggestions] = useState<{
@@ -44,64 +50,96 @@ export default function JewelleryEditor() {
   const fileRef = useRef<HTMLInputElement>(null);
   const pendingSlugRef = useRef('');
 
+  const loadCatalogGroups = useCallback(async (isCancelled?: () => boolean) => {
+    try {
+      const [payload, images, visibilityRes] = await Promise.all([
+        fetchCatalogFilters({ admin_bypass: 'true' }),
+        fetchGroupImages().catch(() => ({})),
+        fetchErpVisibility(),
+      ]);
+      if (isCancelled?.()) return;
+      setImageOverrides(images);
+      if (visibilityRes.visibleCategories) {
+        setVisibleCategories(new Set(visibilityRes.visibleCategories));
+      }
+      const base = [...(payload.filters?.group || [])];
+
+      const withExactCounts = await Promise.all(
+        base.map(async (g) => {
+          const slug = g.slug || slugifyName(g.name);
+          try {
+            const catalog = await fetchCatalog({ group: slug, limit: 1, offset: 0, admin_bypass: 'true' });
+            return { ...g, slug, count: catalog.total ?? g.count ?? 0 };
+          } catch {
+            return { ...g, slug, count: g.count ?? 0 };
+          }
+        }),
+      );
+      if (isCancelled?.()) return;
+
+      withExactCounts.sort(
+        (a, b) => (b.count || 0) - (a.count || 0) || a.name.localeCompare(b.name),
+      );
+      setGroups(withExactCounts);
+      const f = payload.filters;
+      setSuggestions({
+        groups: (f.group || []).map((g) => g.name || g.slug || '').filter(Boolean),
+        types: (f.type || []).map((g) => g.name || g.slug || '').filter(Boolean),
+        articles: (f.article || []).map((g) => g.name || g.slug || '').filter(Boolean),
+        metals: (f.metal_type || []).map((g) => g.name || '').filter(Boolean),
+        purities: (f.purity || []).map((g) => g.name || '').filter(Boolean),
+      });
+      setError(null);
+    } catch (err) {
+      if (!isCancelled?.()) {
+        setGroups([]);
+        setError(err instanceof Error ? err.message : 'Failed to load catalog');
+      }
+    } finally {
+      if (!isCancelled?.()) setLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
     let cancelled = false;
-    async function load() {
-      try {
-        const [payload, images, visibilityRes] = await Promise.all([
-          fetchCatalogFilters({ admin_bypass: 'true' }),
-          fetchGroupImages().catch(() => ({})),
-          fetchErpVisibility(),
-        ]);
-        if (cancelled) return;
-        setImageOverrides(images);
-        if (visibilityRes.visibleCategories) {
-          setVisibleCategories(new Set(visibilityRes.visibleCategories));
-        }
-        const base = [...(payload.filters?.group || [])];
-
-        // Facet `count` from /filters can under-count (ERP row page cap). Use catalog
-        // exact `total` per group — same source as the group detail page.
-        const withExactCounts = await Promise.all(
-          base.map(async (g) => {
-            const slug = g.slug || slugifyName(g.name);
-            try {
-              const catalog = await fetchCatalog({ group: slug, limit: 1, offset: 0, admin_bypass: 'true' });
-              return { ...g, slug, count: catalog.total ?? g.count ?? 0 };
-            } catch {
-              return { ...g, slug, count: g.count ?? 0 };
-            }
-          }),
-        );
-        if (cancelled) return;
-
-        withExactCounts.sort(
-          (a, b) => (b.count || 0) - (a.count || 0) || a.name.localeCompare(b.name),
-        );
-        setGroups(withExactCounts);
-        const f = payload.filters;
-        setSuggestions({
-          groups: (f.group || []).map((g) => g.name || g.slug || '').filter(Boolean),
-          types: (f.type || []).map((g) => g.name || g.slug || '').filter(Boolean),
-          articles: (f.article || []).map((g) => g.name || g.slug || '').filter(Boolean),
-          metals: (f.metal_type || []).map((g) => g.name || '').filter(Boolean),
-          purities: (f.purity || []).map((g) => g.name || '').filter(Boolean),
-        });
-        setError(null);
-      } catch (err) {
-        if (!cancelled) {
-          setGroups([]);
-          setError(err instanceof Error ? err.message : 'Failed to load ERP groups');
-        }
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    }
-    load();
+    void loadCatalogGroups(() => cancelled);
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [loadCatalogGroups]);
+
+  async function handleCreateCategory(e: React.FormEvent) {
+    e.preventDefault();
+    const trimmed = newCategoryName.trim();
+    if (!trimmed || creatingCategory) return;
+    setCreatingCategory(true);
+    setCategoryError(null);
+    setImportMessage(null);
+    try {
+      const created = await createCatalogGroup(trimmed);
+      if (newCategoryFile) {
+        try {
+          const uploaded = await uploadGroupImage(created.slug, newCategoryFile);
+          setImageOverrides(uploaded.images || { ...imageOverrides, [created.slug]: uploaded.image });
+        } catch (imgErr) {
+          setCategoryError(
+            `Category “${created.name}” created, but tile image failed: ${
+              imgErr instanceof Error ? imgErr.message : 'upload failed'
+            }`,
+          );
+        }
+      }
+      setNewCategoryName('');
+      setNewCategoryFile(null);
+      setCategoryPanelOpen(false);
+      setImportMessage(`Category “${created.name}” created.`);
+      await loadCatalogGroups();
+    } catch (err) {
+      setCategoryError(err instanceof Error ? err.message : 'Failed to create category');
+    } finally {
+      setCreatingCategory(false);
+    }
+  }
 
   function openImagePicker(slug: string) {
     pendingSlugRef.current = slug;
@@ -139,13 +177,19 @@ export default function JewelleryEditor() {
     setVisibleCategories(newSet);
     
     try {
-      await fetch('/api/upload/erp-visibility', {
+      const res = await fetch('/api/upload/erp-visibility', {
         method: 'PUT',
+        credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ visibleCategories: Array.from(newSet) }),
       });
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        throw new Error(body.error || 'Failed to save visibility');
+      }
     } catch (err) {
       console.error('Failed to save visibility:', err);
+      setError(err instanceof Error ? err.message : 'Failed to save visibility');
       // Revert on error
       setVisibleCategories(visibleCategories);
     } finally {
@@ -206,6 +250,19 @@ export default function JewelleryEditor() {
             className={addProductsBtn}
             onClick={() => {
               setLabelsOpen(false);
+              setPanel(false);
+              setCategoryError(null);
+              setCategoryPanelOpen((open) => !open);
+            }}
+          >
+            Add category
+          </button>
+          <button
+            type="button"
+            className={addProductsBtn}
+            onClick={() => {
+              setLabelsOpen(false);
+              setCategoryPanelOpen(false);
               setPanel((open) => !open);
             }}
           >
@@ -216,6 +273,7 @@ export default function JewelleryEditor() {
             className={addProductsBtn}
             onClick={() => {
               setPanel(false);
+              setCategoryPanelOpen(false);
               setLabelsOpen((open) => !open);
             }}
           >
@@ -234,11 +292,68 @@ export default function JewelleryEditor() {
           onChange={(e) => onImageSelected(e.target.files?.[0] || null)}
         />
 
+        {categoryPanelOpen ? (
+          <form
+            onSubmit={handleCreateCategory}
+            className="bg-white rounded-[32px] p-8 shadow-sm border border-gray-100 mb-10 space-y-5"
+          >
+            <div className="flex items-center justify-between border-b border-gray-100 pb-4">
+              <div>
+                <h2 className="text-lg font-bold text-navy">Create Category</h2>
+                <p className="text-sm text-gray-500">
+                  Add a new jewellery category (e.g. Rings, Bangles, Necklaces) and optional tile image.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setCategoryPanelOpen(false)}
+                className="text-gray-400 hover:text-navy text-sm"
+              >
+                Close
+              </button>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <label className="block space-y-1.5">
+                <span className="text-[11px] uppercase tracking-wider text-gray-400">Category Name *</span>
+                <input
+                  value={newCategoryName}
+                  onChange={(e) => setNewCategoryName(e.target.value)}
+                  placeholder="e.g. Gold Rings"
+                  required
+                  autoFocus
+                  className="w-full border border-gray-200 rounded-xl px-3 py-2.5 text-sm text-navy outline-none focus:border-navy bg-white"
+                />
+              </label>
+              <label className="block space-y-1.5">
+                <span className="text-[11px] uppercase tracking-wider text-gray-400">
+                  Tile Image (optional)
+                </span>
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={(e) => setNewCategoryFile(e.target.files?.[0] || null)}
+                  className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm text-gray-600 bg-white file:mr-3 file:rounded-full file:border-0 file:bg-navy/10 file:px-3 file:py-1 file:text-xs file:font-bold file:text-navy"
+                />
+              </label>
+            </div>
+            {categoryError ? <p className="text-sm text-rose-600">{categoryError}</p> : null}
+            <div className="flex justify-end">
+              <button
+                type="submit"
+                disabled={creatingCategory || !newCategoryName.trim()}
+                className={addProductsBtn}
+              >
+                {creatingCategory ? 'Creating…' : 'Create category'}
+              </button>
+            </div>
+          </form>
+        ) : null}
+
         {panel ? (
           <AddProductsPanel
             suggestions={suggestions}
             onMessage={setImportMessage}
-            onDone={() => window.location.reload()}
+            onDone={() => void loadCatalogGroups()}
             onClose={() => setPanel(false)}
           />
         ) : null}
@@ -277,10 +392,31 @@ export default function JewelleryEditor() {
                     </div>
                   )
                   : visibleGroups.length === 0 ? (
-                    <div className="col-span-full py-20 text-center text-sm text-gray-400">
-                      {categoryQuery.trim()
-                        ? `No categories match “${categoryQuery.trim()}”.`
-                        : 'No categories yet.'}
+                    <div className="col-span-full py-20 text-center text-sm text-gray-400 space-y-4">
+                      <p>
+                        {categoryQuery.trim()
+                          ? `No categories match “${categoryQuery.trim()}”.`
+                          : 'No categories yet.'}
+                      </p>
+                      {!categoryQuery.trim() ? (
+                        <div className="flex items-center justify-center gap-3">
+                          <button
+                            type="button"
+                            onClick={() => setCategoryPanelOpen(true)}
+                            className="text-navy text-xs font-black uppercase tracking-widest underline"
+                          >
+                            Create your first category
+                          </button>
+                          <span>or</span>
+                          <button
+                            type="button"
+                            onClick={() => setPanel(true)}
+                            className="text-navy text-xs font-black uppercase tracking-widest underline"
+                          >
+                            Add / bulk upload products
+                          </button>
+                        </div>
+                      ) : null}
                     </div>
                   )
                   : visibleGroups.map((g) => {

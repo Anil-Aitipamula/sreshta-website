@@ -78,9 +78,16 @@ export function isOwnedImageUrl(url: string) {
   if (!value) return false;
   if (value.startsWith('/uploads/') || value.startsWith('/images/')) return true;
   if (value.startsWith('data:') || value.startsWith('blob:')) return true;
+  if (value.includes('/storage/v1/object/public/')) return true;
   try {
     const parsed = new URL(value, 'https://sreshtajewellers.com');
-    if (parsed.pathname.startsWith('/uploads/') || parsed.pathname.startsWith('/images/')) return true;
+    if (
+      parsed.pathname.startsWith('/uploads/') ||
+      parsed.pathname.startsWith('/images/') ||
+      parsed.pathname.includes('/storage/v1/object/public/')
+    ) {
+      return true;
+    }
     if (parsed.hostname === 'storage.googleapis.com') return true;
   } catch {
     return false;
@@ -306,12 +313,13 @@ export async function saveItemDescription(tag: string, description: string) {
 
 export async function importCatalogSpreadsheet(
   file: File,
-  opts: { defaultCategory?: string; forceCategory?: boolean } = {},
+  opts: { defaultCategory?: string; forceCategory?: boolean; updateExisting?: boolean } = {},
 ) {
   const form = new FormData();
   form.append('file', file);
   if (opts.defaultCategory) form.append('defaultCategory', opts.defaultCategory);
   if (opts.forceCategory) form.append('forceCategory', 'true');
+  if (opts.updateExisting) form.append('updateExisting', 'true');
   const res = await fetch('/api/upload/catalog/items/import', {
     method: 'POST',
     credentials: 'include',
@@ -319,7 +327,13 @@ export async function importCatalogSpreadsheet(
   });
   const body = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(body.error || 'Spreadsheet import failed');
-  return body.data as { created: number; skipped: number; errors: string[]; message: string };
+  return body.data as {
+    created: number;
+    updated?: number;
+    skipped: number;
+    errors: string[];
+    message: string;
+  };
 }
 
 export async function downloadCatalogTemplate(category?: string) {

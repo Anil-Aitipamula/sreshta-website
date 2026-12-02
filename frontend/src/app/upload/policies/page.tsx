@@ -37,16 +37,20 @@ export default function PoliciesAdmin() {
   const handleSave = async () => {
     setIsSaving(true);
     try {
-      const res = await fetch('/api/site/policies', {
+      const res = await fetch('/api/upload/policies', {
         method: 'PUT',
+        credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(data)
       });
-      if (!res.ok) throw new Error('Failed to save');
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        throw new Error(body.error || 'Failed to save');
+      }
       alert('Saved successfully!');
     } catch (err) {
       console.error(err);
-      alert('Error saving. Check console.');
+      alert(err instanceof Error ? err.message : 'Error saving. Check console.');
     } finally {
       setIsSaving(false);
     }

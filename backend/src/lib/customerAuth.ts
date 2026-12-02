@@ -70,12 +70,28 @@ export function verifyPassword(password: string, hash: string) {
   return bcrypt.compare(password, hash);
 }
 
-export function setSessionCookie(res: Response, customerId: string) {
+function shouldUseSecureCookie(req?: Request) {
+  if (String(process.env.COOKIE_SECURE || '').toLowerCase() !== 'true') {
+    return false;
+  }
+  if (!req) {
+    return process.env.NODE_ENV === 'production';
+  }
+  const forwardedProto = String(req.headers['x-forwarded-proto'] || '').toLowerCase();
+  const forwardedHost = String(req.headers['x-forwarded-host'] || req.headers.host || '').toLowerCase();
+  // Never mark cookie Secure on plain local HTTP dev servers, or browsers reject the session cookie.
+  if (forwardedHost.startsWith('localhost:') || forwardedHost.startsWith('127.0.0.1:')) {
+    return req.secure || forwardedProto === 'https';
+  }
+  return req.secure || forwardedProto === 'https' || process.env.NODE_ENV === 'production';
+}
+
+export function setSessionCookie(res: Response, customerId: string, req?: Request) {
   const token = signPayload({
     sub: customerId,
     exp: Date.now() + SESSION_DAYS * 24 * 60 * 60 * 1000,
   });
-  const secure = String(process.env.COOKIE_SECURE || '').toLowerCase() === 'true';
+  const secure = shouldUseSecureCookie(req);
   res.cookie(SESSION_COOKIE, token, {
     httpOnly: true,
     sameSite: 'lax',
@@ -85,8 +101,8 @@ export function setSessionCookie(res: Response, customerId: string) {
   });
 }
 
-export function clearSessionCookie(res: Response) {
-  const secure = String(process.env.COOKIE_SECURE || '').toLowerCase() === 'true';
+export function clearSessionCookie(res: Response, req?: Request) {
+  const secure = shouldUseSecureCookie(req);
   res.clearCookie(SESSION_COOKIE, {
     httpOnly: true,
     sameSite: 'lax',

@@ -13,7 +13,7 @@ import {
 } from '../lib/catalogStore.js';
 import { applyWebsiteDescription, getAllWebsiteItemMeta } from '../lib/websiteItemMeta.js';
 import { parseCatalogSpreadsheet, spreadsheetTemplateXlsx } from '../lib/catalogSpreadsheet.js';
-import { createCatalogGroup } from '../lib/catalogTaxonomy.js';
+import { createCatalogGroup, createCatalogTaxonomyValue } from '../lib/catalogTaxonomy.js';
 
 const router = Router();
 const spreadsheetUpload = multer({
@@ -67,6 +67,18 @@ router.post('/', async (req, res) => {
       res.status(400).json({ error: 'name and group are required' });
       return;
     }
+    try {
+      await createCatalogGroup(group);
+    } catch {
+      /* ignore non-fatal group sync errors */
+    }
+    const taxonomyCreates: Array<Promise<unknown>> = [];
+    if (req.body?.type) taxonomyCreates.push(createCatalogTaxonomyValue('type', String(req.body.type)).catch(() => undefined));
+    if (req.body?.article) taxonomyCreates.push(createCatalogTaxonomyValue('article', String(req.body.article)).catch(() => undefined));
+    if (req.body?.metal_type) taxonomyCreates.push(createCatalogTaxonomyValue('metal', String(req.body.metal_type)).catch(() => undefined));
+    if (req.body?.purity) taxonomyCreates.push(createCatalogTaxonomyValue('purity', String(req.body.purity)).catch(() => undefined));
+    if (taxonomyCreates.length) await Promise.all(taxonomyCreates);
+
     const data = buildItemData(req.body);
     const status = parseStatus(req.body?.status) || 'available';
     const row = await saveCatalogRow(data, { origin: 'website', status });
@@ -93,7 +105,16 @@ router.get('/template.csv', (_req, res) => {
   res.send(file);
 });
 
-router.post('/import', spreadsheetUpload.single('file'), async (req, res) => {
+router.post('/import', (req, res, next) => {
+  spreadsheetUpload.single('file')(req, res, (err) => {
+    if (err) {
+      const status = err instanceof multer.MulterError && err.code === 'LIMIT_FILE_SIZE' ? 413 : 400;
+      res.status(status).json({ error: err.message || 'Invalid spreadsheet upload' });
+      return;
+    }
+    next();
+  });
+}, async (req, res) => {
   try {
     if (!req.file?.buffer) {
       res.status(400).json({ error: 'Spreadsheet file is required' });
@@ -101,24 +122,35 @@ router.post('/import', spreadsheetUpload.single('file'), async (req, res) => {
     }
     const defaultCategory = String(req.body?.defaultCategory || req.body?.category || '').trim();
     const forceCategory = String(req.body?.forceCategory || '') === 'true' && Boolean(defaultCategory);
+    const updateExisting = String(req.body?.updateExisting || '') === 'true';
     const rows = parseCatalogSpreadsheet(req.file.buffer, req.file.originalname || 'upload.csv', {
       defaultCategory,
       forceCategory,
     });
     let created = 0;
+    let updated = 0;
     let skipped = 0;
     const errors: string[] = [];
     const groups = new Set<string>();
-    for (const row of rows) {
+    const seenTags = new Set<string>();
+    for (let idx = 0; idx < rows.length; idx++) {
+      const row = rows[idx];
       const tag = String(row.tag_number || '').trim().toUpperCase();
       const name = String(row.name || '').trim();
       const group = String(row.group || row.category || '').trim();
       if (!tag || !name || !group) {
-        errors.push(`${tag || name || 'row'}: Category, Tag Number, and Name are required`);
+        errors.push(`Row ${idx + 2} (${tag || name || 'blank'}): Category, Tag Number, and Name are required`);
         continue;
       }
+      if (seenTags.has(tag)) {
+        skipped += 1;
+        errors.push(`Row ${idx + 2} (${tag}): Duplicate Tag Number in spreadsheet`);
+        continue;
+      }
+      seenTags.add(tag);
+
       const existing = await getCatalogRow(tag);
-      if (existing) {
+      if (existing && !updateExisting) {
         skipped += 1;
         continue;
       }
@@ -130,6 +162,7 @@ router.post('/import', spreadsheetUpload.single('file'), async (req, res) => {
         }
         groups.add(group.toLowerCase());
       }
+      const existingData = existing ? toPublicItem(existing) : {};
       const data = buildItemData({
         tag_number: tag,
         name,
@@ -146,17 +179,28 @@ router.post('/import', spreadsheetUpload.single('file'), async (req, res) => {
         stone_weight: row.stone_weight,
         stone_charges: row.stone_charges,
         description: row.description,
+        website_images: row.image_url ? [row.image_url] : existingData.website_images,
+      }, existingData);
+      await saveCatalogRow(data, {
+        origin: 'website',
+        status: existing ? (existing.status as CatalogStatus) : 'available',
+        soldAt: existing?.soldAt ?? null,
       });
-      await saveCatalogRow(data, { origin: 'website', status: 'available' });
-      created += 1;
+      if (existing) updated += 1;
+      else created += 1;
     }
     invalidateCatalogFilters();
+    const parts = [`Added ${created} piece(s).`];
+    if (updated > 0) parts.push(`Updated ${updated} piece(s).`);
+    if (skipped > 0) parts.push(`${skipped} existing/duplicate tag(s) skipped.`);
+    if (errors.length > 0) parts.push(`${errors.length} issue(s) found.`);
     res.json({
       data: {
         created,
+        updated,
         skipped,
         errors,
-        message: `Added ${created} piece(s). ${skipped} existing tag(s) skipped.`,
+        message: parts.join(' '),
       },
     });
   } catch (err) {

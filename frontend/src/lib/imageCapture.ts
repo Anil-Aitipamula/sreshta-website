@@ -53,14 +53,27 @@ async function bitmapFromBlob(blob: Blob) {
 }
 
 export async function compressImageFile(file: File, quality = JPEG_QUALITY) {
-  const bitmap = await bitmapFromBlob(file);
   try {
-    return {
-      dataUrl: drawScaled(bitmap, bitmap.width, bitmap.height, quality),
-      fileName: file.name.replace(/\.[^.]+$/, '') + '.jpg',
-    };
-  } finally {
-    bitmap.close?.();
+    const bitmap = await bitmapFromBlob(file);
+    try {
+      return {
+        dataUrl: drawScaled(bitmap, bitmap.width, bitmap.height, quality),
+        fileName: file.name.replace(/\.[^.]+$/, '') + '.jpg',
+      };
+    } finally {
+      bitmap.close?.();
+    }
+  } catch {
+    const objUrl = URL.createObjectURL(file);
+    try {
+      const img = await loadImageElement(objUrl);
+      return {
+        dataUrl: drawScaled(img, img.naturalWidth || img.width, img.naturalHeight || img.height, quality),
+        fileName: file.name.replace(/\.[^.]+$/, '') + '.jpg',
+      };
+    } finally {
+      URL.revokeObjectURL(objUrl);
+    }
   }
 }
 

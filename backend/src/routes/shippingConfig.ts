@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { getContent, setContent } from '../lib/content.js';
+import { requireAdmin } from '../lib/customerAuth.js';
 
 export type ShippingMethod = {
   id: string;
@@ -75,7 +76,7 @@ router.get('/', async (_req, res) => {
   }
 });
 
-router.put('/', async (req, res) => {
+router.put('/', requireAdmin, async (req, res) => {
   try {
     const incoming = Array.isArray(req.body?.methods) ? req.body.methods : [];
     const methods: ShippingMethod[] = incoming

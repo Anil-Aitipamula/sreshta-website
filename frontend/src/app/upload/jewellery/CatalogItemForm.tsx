@@ -97,12 +97,14 @@ function SelectField({
   const [adding, setAdding] = useState(false);
   const [draft, setDraft] = useState('');
   const [saving, setSaving] = useState(false);
+  const [addError, setAddError] = useState<string | null>(null);
   const list = uniqueNames(value, [...(options || []), ...extras]);
 
   async function confirmAdd() {
     const name = draft.trim();
     if (!name || saving) return;
     setSaving(true);
+    setAddError(null);
     try {
       if (persistKind === 'group') {
         await createCatalogGroup(name);
@@ -113,11 +115,8 @@ function SelectField({
       onChange(name);
       setDraft('');
       setAdding(false);
-    } catch {
-      setExtras((prev) => [...prev, name]);
-      onChange(name);
-      setDraft('');
-      setAdding(false);
+    } catch (err) {
+      setAddError(err instanceof Error ? err.message : 'Failed to create option');
     } finally {
       setSaving(false);
     }
@@ -131,9 +130,11 @@ function SelectField({
         required={required && !adding}
         disabled={locked}
         onChange={(e) => {
+          setAddError(null);
           if (e.target.value === ADD_NEW) {
             setAdding(true);
             setDraft('');
+            onChange('');
             return;
           }
           setAdding(false);
@@ -150,28 +151,43 @@ function SelectField({
         {locked ? null : <option value={ADD_NEW}>Add new…</option>}
       </select>
       {adding ? (
-        <div className="flex gap-2">
-          <input
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') {
-                e.preventDefault();
-                void confirmAdd();
-              }
-            }}
-            placeholder="New name"
-            className={inputClass}
-            autoFocus
-          />
-          <button
-            type="button"
-            disabled={saving || !draft.trim()}
-            onClick={() => void confirmAdd()}
-            className="shrink-0 px-4 py-2 rounded-full bg-navy text-white text-[10px] font-black uppercase tracking-widest disabled:opacity-50"
-          >
-            {saving ? 'Adding…' : 'Add'}
-          </button>
+        <div className="space-y-1">
+          <div className="flex gap-2">
+            <input
+              value={draft}
+              onChange={(e) => {
+                const next = e.target.value;
+                setDraft(next);
+                onChange(next.trim());
+                setAddError(null);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  void confirmAdd();
+                }
+                if (e.key === 'Escape') {
+                  setAdding(false);
+                  setDraft('');
+                  onChange('');
+                  setAddError(null);
+                }
+              }}
+              placeholder="Enter new name"
+              required={required}
+              className={inputClass}
+              autoFocus
+            />
+            <button
+              type="button"
+              disabled={saving || !draft.trim()}
+              onClick={() => void confirmAdd()}
+              className="shrink-0 px-4 py-2 rounded-full bg-navy text-white text-[10px] font-black uppercase tracking-widest disabled:opacity-50"
+            >
+              {saving ? 'Adding…' : 'Add'}
+            </button>
+          </div>
+          {addError ? <p className="text-xs text-rose-600">{addError}</p> : null}
         </div>
       ) : null}
     </div>

@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { getContent, setContent } from '../lib/content.js';
+import { requireAdmin } from '../lib/customerAuth.js';
 
 const router = Router();
 
@@ -28,7 +29,7 @@ router.get('/', async (_req, res) => {
   }
 });
 
-router.put('/', async (req, res) => {
+router.put('/', requireAdmin, async (req, res) => {
   try {
     const data = req.body;
     await setContent('policies', data);

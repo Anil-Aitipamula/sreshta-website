@@ -1,5 +1,6 @@
 import { Router, type Request, type Response } from 'express';
 import { getSearchSuggestionsConfig, setSearchSuggestionsConfig } from '../lib/searchSuggestions.js';
+import { requireAdmin } from '../lib/customerAuth.js';
 
 const router = Router();
 
@@ -13,7 +14,7 @@ router.get('/', async (_req: Request, res: Response) => {
   }
 });
 
-router.put('/', async (req: Request, res: Response) => {
+router.put('/', requireAdmin, async (req: Request, res: Response) => {
   try {
     const { trendingCategories, whatsNewTags } = req.body;
     

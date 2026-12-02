@@ -1,6 +1,7 @@
 import { Router, type Request, type Response } from 'express';
 import { getContactInfo, setContactInfo } from '../lib/contactInfo.js';
 import { sendSupportQueryEmail } from '../lib/mailer.js';
+import { requireAdmin } from '../lib/customerAuth.js';
 
 const router = Router();
 
@@ -39,7 +40,7 @@ router.post('/submit', async (req: Request, res: Response) => {
   }
 });
 
-router.put('/', async (req: Request, res: Response) => {
+router.put('/', requireAdmin, async (req: Request, res: Response) => {
   try {
     const { whatsapp, email, phone, corporateEmail, salesEmail, supportEmail, instagram, youtube, address1, address2, addresses } = req.body;
     

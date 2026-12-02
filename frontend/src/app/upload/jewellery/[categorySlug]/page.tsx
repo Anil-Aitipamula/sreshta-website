@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, use, useMemo } from 'react';
+import { useState, useEffect, use, useMemo, useCallback } from 'react';
 import Header from '@/components/Header';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -51,52 +51,53 @@ export default function CategoryProductsEditor({
     purities: string[];
   }>({ groups: [], types: [], articles: [], metals: [], purities: [] });
 
+  const loadCategoryProducts = useCallback(async (isCancelled?: () => boolean) => {
+    setLoading(true);
+    try {
+      const [data, filters] = await Promise.all([
+        fetchCatalog({
+          group: categorySlug,
+          limit: 1000000,
+          offset: 0,
+          admin_bypass: 'true',
+        }),
+        fetchCatalogFilters({ admin_bypass: 'true' }),
+      ]);
+      if (isCancelled?.()) return;
+      setItems(data.items || []);
+      setTotal(data.total || 0);
+      setGroups(filters.filters?.group || []);
+      const current = (filters.filters?.group || []).find((g) => (g.slug || '') === categorySlug);
+      const name = current?.name || data.items?.[0]?.group || categorySlug.replace(/-/g, ' ');
+      setGroupName(name);
+      setNameDraft(name);
+      const f = filters.filters;
+      setSuggestions({
+        groups: (f.group || []).map((g) => g.name || g.slug || '').filter(Boolean),
+        types: (f.type || []).map((g) => g.name || g.slug || '').filter(Boolean),
+        articles: (f.article || []).map((g) => g.name || g.slug || '').filter(Boolean),
+        metals: (f.metal_type || []).map((g) => g.name || '').filter(Boolean),
+        purities: (f.purity || []).map((g) => g.name || '').filter(Boolean),
+      });
+      setError(null);
+    } catch (err) {
+      if (!isCancelled?.()) {
+        setItems([]);
+        setTotal(0);
+        setError(err instanceof Error ? err.message : 'Failed to load catalog');
+      }
+    } finally {
+      if (!isCancelled?.()) setLoading(false);
+    }
+  }, [categorySlug]);
+
   useEffect(() => {
     let cancelled = false;
-    async function load() {
-      setLoading(true);
-      try {
-        const [data, filters] = await Promise.all([
-          fetchCatalog({
-            group: categorySlug,
-            limit: 1000000,
-            offset: 0,
-            admin_bypass: 'true',
-          }),
-          fetchCatalogFilters({ admin_bypass: 'true' }),
-        ]);
-        if (cancelled) return;
-        setItems(data.items || []);
-        setTotal(data.total || 0);
-        setGroups(filters.filters?.group || []);
-        const current = (filters.filters?.group || []).find((g) => (g.slug || '') === categorySlug);
-        const name = current?.name || data.items?.[0]?.group || categorySlug.replace(/-/g, ' ');
-        setGroupName(name);
-        setNameDraft(name);
-        const f = filters.filters;
-        setSuggestions({
-          groups: (f.group || []).map((g) => g.name || g.slug || '').filter(Boolean),
-          types: (f.type || []).map((g) => g.name || g.slug || '').filter(Boolean),
-          articles: (f.article || []).map((g) => g.name || g.slug || '').filter(Boolean),
-          metals: (f.metal_type || []).map((g) => g.name || '').filter(Boolean),
-          purities: (f.purity || []).map((g) => g.name || '').filter(Boolean),
-        });
-        setError(null);
-      } catch (err) {
-        if (!cancelled) {
-          setItems([]);
-          setTotal(0);
-          setError(err instanceof Error ? err.message : 'Failed to load catalog');
-        }
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    }
-    load();
+    void loadCategoryProducts(() => cancelled);
     return () => {
       cancelled = true;
     };
-  }, [categorySlug]);
+  }, [loadCategoryProducts]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -289,7 +290,7 @@ export default function CategoryProductsEditor({
             lockGroup
             suggestions={suggestions}
             onMessage={setImportMessage}
-            onDone={() => window.location.reload()}
+            onDone={() => void loadCategoryProducts()}
             onClose={() => setPanel(false)}
           />
         ) : null}

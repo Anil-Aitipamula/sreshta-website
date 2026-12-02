@@ -70,7 +70,7 @@ router.post('/signup', async (req: Request, res: Response) => {
       })
       .returning();
 
-    setSessionCookie(res, row.id);
+    setSessionCookie(res, row.id, req);
     res.status(201).json({ data: publicCustomer(row) });
   } catch (err) {
     handle(err, res);
@@ -96,7 +96,7 @@ router.post('/login', async (req: Request, res: Response) => {
       return res.status(401).json({ error: 'Invalid email or password' });
     }
 
-    setSessionCookie(res, row.id);
+    setSessionCookie(res, row.id, req);
     res.json({ data: publicCustomer(row) });
   } catch (err) {
     handle(err, res);
@@ -104,8 +104,8 @@ router.post('/login', async (req: Request, res: Response) => {
 });
 
 /** POST /api/auth/logout */
-router.post('/logout', async (_req: Request, res: Response) => {
-  clearSessionCookie(res);
+router.post('/logout', async (req: Request, res: Response) => {
+  clearSessionCookie(res, req);
   res.json({ data: { ok: true } });
 });
 
@@ -263,7 +263,7 @@ router.post('/google', async (req: Request, res: Response) => {
       customer = newCustomer;
     }
 
-    setSessionCookie(res, customer.id);
+    setSessionCookie(res, customer.id, req);
     res.json({ data: publicCustomer(customer) });
   } catch (err) {
     handle(err, res);

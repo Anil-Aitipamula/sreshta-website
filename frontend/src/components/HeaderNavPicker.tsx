@@ -67,7 +67,7 @@ export default function HeaderNavPicker() {
       setError(null);
       try {
         const [filters, saved] = await Promise.all([
-          fetchCatalogFilters(),
+          fetchCatalogFilters({ admin_bypass: 'true' }),
           fetch('/api/upload/header', { cache: 'no-store' }).then((r) => r.json()),
         ]);
         if (cancelled) return;

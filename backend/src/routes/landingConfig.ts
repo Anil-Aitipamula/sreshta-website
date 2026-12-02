@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { getContent, setContent, getAllContent } from '../lib/content.js';
+import { requireAdmin } from '../lib/customerAuth.js';
 
 const router = Router();
 
@@ -44,8 +45,8 @@ router.get('/config', async (_req, res) => {
   }
 });
 
-// PUT config (we will mount this under /api/upload so it requires admin)
-router.put('/config', async (req, res) => {
+// PUT config (requires admin)
+router.put('/config', requireAdmin, async (req, res) => {
   try {
     const newConfig = { ...defaultConfig, ...req.body };
     await setContent('landing_visibility', newConfig);
@@ -57,7 +58,7 @@ router.put('/config', async (req, res) => {
 });
 
 // PUT about
-router.put('/about', async (req, res) => {
+router.put('/about', requireAdmin, async (req, res) => {
   try {
     await setContent('about', req.body);
     res.json({ success: true });
@@ -68,7 +69,7 @@ router.put('/about', async (req, res) => {
 });
 
 // PUT promise
-router.put('/promise', async (req, res) => {
+router.put('/promise', requireAdmin, async (req, res) => {
   try {
     await setContent('promise', req.body);
     res.json({ success: true });

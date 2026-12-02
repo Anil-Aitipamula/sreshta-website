@@ -45,7 +45,13 @@ export function slugifyName(name: string) {
 
 function asNumber(value: unknown): number | null {
   if (value === '' || value == null) return null;
-  const n = Number(value);
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  const cleaned = String(value)
+    .replace(/[₹,\s]/g, '')
+    .replace(/(rs\.?|inr|gms?|grams?|g|cts?|carats?)$/i, '')
+    .trim();
+  if (!cleaned) return null;
+  const n = Number(cleaned);
   return Number.isFinite(n) ? n : null;
 }
 

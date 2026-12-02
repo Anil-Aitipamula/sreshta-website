@@ -19,21 +19,36 @@ export const TEMPLATE_HEADERS = [
 ] as const;
 
 const HEADER_RULES: Array<{ field: string; match: (h: string) => boolean }> = [
-  { field: 'group', match: (h) => /^(category|categories|group|groups|category\s*\/?\s*group|item\s*group)$/.test(h) },
-  { field: 'tag_number', match: (h) => /^(tag|tag\s*(no|number|#)|item\s*tag|sku)$/.test(h) },
-  { field: 'name', match: (h) => /^(name|product\s*name|item\s*name|product)$/.test(h) },
-  { field: 'type', match: (h) => /^(type|item\s*type|product\s*type)$/.test(h) },
-  { field: 'article', match: (h) => /^(article|articles)$/.test(h) },
+  {
+    field: 'group',
+    match: (h) =>
+      /^(category|categories|category\s*name|product\s*category|group|groups|group\s*name|category\s*\/?\s*group|item\s*group|collection)$/.test(h),
+  },
+  {
+    field: 'tag_number',
+    match: (h) =>
+      /^(tag|tag\s*(no|number|#|id|code)|item\s*tag|product\s*tag|sku|item\s*code|product\s*code|code|barcode)$/.test(h),
+  },
+  {
+    field: 'name',
+    match: (h) => /^(name|product\s*name|item\s*name|product|title|product\s*title)$/.test(h),
+  },
+  { field: 'type', match: (h) => /^(type|item\s*type|product\s*type|audience)$/.test(h) },
+  { field: 'article', match: (h) => /^(article|articles|sub\s*category|subcategory)$/.test(h) },
   { field: 'metal_type', match: (h) => /^(metal|metal\s*type)$/.test(h) },
-  { field: 'purity', match: (h) => /^(purity|karat|carat)$/.test(h) },
-  { field: 'display_price', match: (h) => /^(display\s*price|selling\s*price|price|amount)$/.test(h) },
-  { field: 'mrp', match: (h) => /^(mrp|max\s*retail\s*price)$/.test(h) },
+  { field: 'purity', match: (h) => /^(purity|karat|carat|touch)$/.test(h) },
+  {
+    field: 'display_price',
+    match: (h) => /^(display\s*price|selling\s*price|sale\s*price|offer\s*price|price|amount|rate)$/.test(h),
+  },
+  { field: 'mrp', match: (h) => /^(mrp|max\s*retail\s*price|retail\s*price)$/.test(h) },
   { field: 'net_weight', match: (h) => /^(net\s*weight|net\s*wt)$/.test(h) },
   { field: 'gross_weight', match: (h) => /^(gross\s*weight|gross\s*wt)$/.test(h) },
   { field: 'total_weight', match: (h) => /^(total\s*weight|total\s*wt)$/.test(h) },
   { field: 'stone_weight', match: (h) => /^(stone\s*weight|stone\s*wt)$/.test(h) },
   { field: 'stone_charges', match: (h) => /^(stone\s*charges|stone\s*charge)$/.test(h) },
-  { field: 'description', match: (h) => /^(description|details|detail)$/.test(h) },
+  { field: 'description', match: (h) => /^(description|details|detail|notes)$/.test(h) },
+  { field: 'image_url', match: (h) => /^(image|image\s*url|photo|photo\s*url|img)$/.test(h) },
 ];
 
 export type SpreadsheetItem = Record<string, string>;
@@ -104,9 +119,18 @@ export function parseCatalogSpreadsheet(
     throw Object.assign(new Error('Spreadsheet needs a header row and at least one item row'), { status: 400 });
   }
 
-  const headerRow = matrix[0];
-  const fields = headerRow.map(mapHeaderToField);
-  if (!fields.includes('tag_number') || !fields.includes('name')) {
+  let headerIdx = -1;
+  let fields: Array<string | null> = [];
+  const scanLimit = Math.min(matrix.length - 1, 5);
+  for (let r = 0; r < scanLimit; r++) {
+    const candidate = matrix[r].map(mapHeaderToField);
+    if (candidate.includes('tag_number') && candidate.includes('name')) {
+      headerIdx = r;
+      fields = candidate;
+      break;
+    }
+  }
+  if (headerIdx === -1) {
     throw Object.assign(
       new Error('Spreadsheet must include Tag Number and Name columns'),
       { status: 400 },
@@ -120,7 +144,7 @@ export function parseCatalogSpreadsheet(
   }
 
   const items: SpreadsheetItem[] = [];
-  for (const row of matrix.slice(1)) {
+  for (const row of matrix.slice(headerIdx + 1)) {
     const item: SpreadsheetItem = {};
     fields.forEach((field, i) => {
       if (!field) return;
@@ -155,8 +179,9 @@ export function spreadsheetTemplateXlsx(category?: string) {
     '',
     '',
     '',
+    'Handcrafted sterling silver studs',
   ];
-  const blank = [cat, '', '', '', '', '', '', '', '', '', '', '', '', ''];
+  const blank = [cat, '', '', '', '', '', '', '', '', '', '', '', '', '', ''];
   const workbook = XLSX.utils.book_new();
   const sheet = XLSX.utils.aoa_to_sheet([[...TEMPLATE_HEADERS], sample, blank, blank]);
   sheet['!cols'] = TEMPLATE_HEADERS.map((h) => ({ wch: Math.max(14, h.length + 2) }));

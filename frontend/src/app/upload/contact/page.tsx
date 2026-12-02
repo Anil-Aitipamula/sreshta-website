@@ -43,13 +43,15 @@ export default function AdminContactInfo() {
     try {
       const res = await fetch('/api/upload/contact', {
         method: 'PUT',
+        credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ whatsapp, email, phone, corporateEmail, salesEmail, supportEmail, instagram, youtube, addresses }),
       });
       if (res.ok) {
         setMessage('Contact info saved successfully!');
       } else {
-        setMessage('Failed to save.');
+        const body = await res.json().catch(() => ({}));
+        setMessage(body.error || 'Failed to save.');
       }
     } catch (err) {
       console.error(err);
