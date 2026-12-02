@@ -3,56 +3,50 @@
 import { useState, useEffect } from 'react';
 import { motion, Variants } from 'framer-motion';
 import Link from 'next/link';
-import { CURATED_STYLES_CARDS } from '@/lib/data';
 import { cmsSrc } from '@/lib/cmsAsset';
+import {
+  DEFAULT_CURATED_STYLES,
+  resolveLinkedHref,
+  type CuratedStyleCard,
+  type CuratedStylesConfig,
+  type GiftBudgetBox,
+} from '@/lib/landingSections';
 
 interface Props {
   liveSlots?: (string | null)[];
   liveTitles?: (string | null)[];
+  config?: Partial<CuratedStylesConfig> | null;
 }
 
-export default function CuratedStyles({ liveSlots, liveTitles }: Props) {
-  const [index0, setIndex0] = useState(0);
-  const [index1, setIndex1] = useState(0);
-  const [index2, setIndex2] = useState(0);
-  const [overrides, setOverrides] = useState<(string | null)[]>(
-    liveSlots ? liveSlots.map((f) => (f ? cmsSrc(f) : null)) : new Array(12).fill(null)
-  );
-  const [titles, setTitles] = useState<(string | null)[]>(liveTitles || []);
+export default function CuratedStyles({ liveSlots = [], liveTitles = [], config }: Props) {
+  const [tick, setTick] = useState(0);
+  const legacySlots = liveSlots.map((f) => (f ? cmsSrc(f) : null));
+  const legacyTitles = liveTitles;
 
   useEffect(() => {
-    if (!liveSlots && !liveTitles) {
-      fetch('/api/upload/curated')
-        .then((r) => r.json())
-        .then((d) => {
-          if (d.slots) setOverrides(d.slots.map((file: string | null) => (file ? cmsSrc(file) : null)));
-          if (d.titles) setTitles(d.titles);
-        })
-        .catch(() => {});
-    }
-  }, [liveSlots, liveTitles]);
-
-  useEffect(() => {
-    const timers: NodeJS.Timeout[] = [];
-
-    timers.push(setInterval(() => setIndex0((p) => (p + 1) % 4), 3000));
-
-    const to1 = setTimeout(() => {
-      timers.push(setInterval(() => setIndex1((p) => (p + 1) % 4), 3000));
-    }, 1000);
-
-    const to2 = setTimeout(() => {
-      timers.push(setInterval(() => setIndex2((p) => (p + 1) % 4), 3000));
-    }, 2000);
-
-    return () => {
-      timers.forEach(clearInterval);
-      clearTimeout(to1);
-      clearTimeout(to2);
-    };
+    const timer = setInterval(() => {
+      setTick((prev) => prev + 1);
+    }, 2800);
+    return () => clearInterval(timer);
   }, []);
 
-  const indices = [index0, index1, index2];
+  const cards: CuratedStyleCard[] =
+    config?.customized && Array.isArray(config.cards)
+      ? config.cards
+      : DEFAULT_CURATED_STYLES.cards.map((def, idx) => ({
+          ...def,
+          title: legacyTitles[idx] || def.title,
+          images: def.images.map((img, i) => legacySlots[idx * 4 + i] || img),
+        }));
+
+  const giftBg = config?.giftBanner?.bgImage
+    ? cmsSrc(config.giftBanner.bgImage)
+    : DEFAULT_CURATED_STYLES.giftBanner.bgImage;
+
+  const giftBoxes: GiftBudgetBox[] =
+    config?.customized && Array.isArray(config?.giftBanner?.boxes)
+      ? config.giftBanner.boxes
+      : DEFAULT_CURATED_STYLES.giftBanner.boxes;
 
   const containerVariants: Variants = {
     hidden: {},
@@ -73,91 +67,98 @@ export default function CuratedStyles({ liveSlots, liveTitles }: Props) {
         viewport={{ once: true, amount: 0.2 }}
         className="max-w-7xl px-4 sm:px-6 lg:px-8 mx-auto flex flex-col lg:flex-row items-center lg:divide-x lg:divide-gray-200"
       >
-        {/* LEFT COMPONENT: 3 Cards Grid */}
+        {/* LEFT COMPONENT: Curated Cards Grid */}
         <div className="w-full lg:w-[55%] grid grid-cols-1 md:grid-cols-3 gap-5 lg:pr-8 mb-8 lg:mb-0">
-          {CURATED_STYLES_CARDS.map((card, idx) => (
-            <motion.div variants={itemVariants} key={idx}>
-              <Link href={card.link} className="block group">
-                <div className="bg-[#fbf9f6] border border-gray-200/80 p-3 rounded-2xl flex flex-col h-full hover:border-[#bb984d] hover:shadow-lg transition-all duration-300">
-                  {/* Image Container with Crossfade */}
-                  <div className="bg-white rounded-xl aspect-square overflow-hidden relative mb-3 flex items-center justify-center p-2 border border-gray-100">
-                    {card.images.map((img, i) => {
-                      const globalIndex = idx * 4 + i;
-                      const displaySrc = overrides[globalIndex] || img;
-                      return (
-                        <img
-                          key={i}
-                          src={displaySrc}
-                          alt={`${card.title} ${i + 1}`}
-                          className={`absolute inset-0 w-full h-full object-contain p-4 transition-all duration-[1000ms] ease-in-out ${
-                            i === indices[idx]
-                              ? 'opacity-100 scale-100 translate-y-0 blur-0 z-10'
-                              : 'opacity-0 scale-90 translate-y-2 blur-sm z-0'
-                          }`}
-                        />
-                      );
-                    })}
-                  </div>
+          {cards.map((card, idx) => {
+            const cardImgs =
+              card.images && card.images.length > 0
+                ? card.images
+                : ['/images/curated/layered_necklace_1.png'];
+            const activeIdx = (tick + idx) % cardImgs.length;
+            const href = resolveLinkedHref(card.link, card.linkedTags, card.title, '/jewellery');
 
-                  {/* Text Content */}
-                  <div className="px-1 pb-1 flex-grow">
-                    <h3 className="text-[#102353] font-serif text-[15px] font-semibold border-b border-[#bb984d]/40 pb-0.5 inline-block mb-1.5 group-hover:text-[#bb984d] group-hover:border-[#bb984d] transition-colors">
-                      {titles[idx] || card.title}
-                    </h3>
-                    <p className="text-xs text-gray-500 leading-snug font-normal">
-                      {card.desc}
-                    </p>
+            return (
+              <motion.div variants={itemVariants} key={card.id || idx}>
+                <Link href={href} className="block group h-full">
+                  <div className="bg-[#fbf9f6] border border-gray-200/80 p-3 rounded-2xl flex flex-col h-full hover:border-[#bb984d] hover:shadow-lg transition-all duration-300">
+                    {/* Image Container with Crossfade */}
+                    <div className="bg-white rounded-xl aspect-square overflow-hidden relative mb-3 flex items-center justify-center p-2 border border-gray-100">
+                      {cardImgs.map((img, i) => {
+                        const displaySrc = img ? cmsSrc(img) : '/images/curated/layered_necklace_1.png';
+                        return (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img
+                            key={i}
+                            src={displaySrc}
+                            alt={`${card.title} ${i + 1}`}
+                            className={`absolute inset-0 w-full h-full object-contain p-4 transition-all duration-[1000ms] ease-in-out ${
+                              i === activeIdx
+                                ? 'opacity-100 scale-100 translate-y-0 blur-0 z-10'
+                                : 'opacity-0 scale-90 translate-y-2 blur-sm z-0'
+                            }`}
+                          />
+                        );
+                      })}
+                    </div>
+
+                    {/* Text Content */}
+                    <div className="px-1 pb-1 flex-grow">
+                      <h3 className="text-[#102353] font-serif text-[15px] font-semibold border-b border-[#bb984d]/40 pb-0.5 inline-block mb-1.5 group-hover:text-[#bb984d] group-hover:border-[#bb984d] transition-colors">
+                        {card.title}
+                      </h3>
+                      <p className="text-xs text-gray-500 leading-snug font-normal">
+                        {card.desc}
+                      </p>
+                    </div>
                   </div>
-                </div>
-              </Link>
-            </motion.div>
-          ))}
+                </Link>
+              </motion.div>
+            );
+          })}
         </div>
 
         {/* RIGHT COMPONENT: Luxury Gift Card Banner */}
         <motion.div variants={itemVariants} className="w-full lg:w-[45%] lg:pl-8">
           <div className="rounded-2xl overflow-hidden relative shadow-md border border-[#bb984d]/30 group">
             {/* Background Image */}
+            {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
-              src="/images/gifts/giftcard-bg.webp"
+              src={giftBg}
               alt="Gift Boxes"
               className="w-full h-auto transition-transform duration-700 group-hover:scale-105"
             />
 
-            <div className="absolute inset-0 z-10 pointer-events-none">
-              <div className="absolute bottom-[12%] left-0 w-full flex justify-center gap-3 sm:gap-4 px-4">
-                <Link
-                  href="/jewellery?price_max=10000"
-                  className="w-[28%] sm:w-[130px] hover:-translate-y-1.5 transition-transform duration-300 pointer-events-auto"
-                >
-                  <img
-                    src="/images/gifts/giftcard-under10k.webp"
-                    alt="Gifts Under 10k"
-                    className="w-full h-auto drop-shadow-md"
-                  />
-                </Link>
-                <Link
-                  href="/jewellery?price_max=30000"
-                  className="w-[28%] sm:w-[130px] hover:-translate-y-1.5 transition-transform duration-300 pointer-events-auto"
-                >
-                  <img
-                    src="/images/gifts/giftcard-under30k.webp"
-                    alt="Gifts Under 30k"
-                    className="w-full h-auto drop-shadow-md"
-                  />
-                </Link>
-                <Link
-                  href="/jewellery?price_max=50000"
-                  className="w-[28%] sm:w-[130px] hover:-translate-y-1.5 transition-transform duration-300 pointer-events-auto"
-                >
-                  <img
-                    src="/images/gifts/giftcard-under50k.webp"
-                    alt="Gifts Under 50k"
-                    className="w-full h-auto drop-shadow-md"
-                  />
-                </Link>
+            {giftBoxes.length > 0 ? (
+              <div className="absolute inset-0 z-10 pointer-events-none">
+                <div className="absolute bottom-[12%] left-0 w-full flex justify-center gap-3 sm:gap-4 px-4">
+                  {giftBoxes.map((box, bIdx) => {
+                    const boxHref = resolveLinkedHref(
+                      box.link,
+                      box.linkedTags,
+                      box.alt,
+                      '/jewellery',
+                    );
+                    const boxImg = box.image
+                      ? cmsSrc(box.image)
+                      : '/images/gifts/giftcard-under10k.webp';
+                    return (
+                      <Link
+                        key={box.id || bIdx}
+                        href={boxHref}
+                        className="w-[28%] sm:w-[130px] hover:-translate-y-1.5 transition-transform duration-300 pointer-events-auto"
+                      >
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={boxImg}
+                          alt={box.alt || 'Gift Box'}
+                          className="w-full h-auto drop-shadow-md"
+                        />
+                      </Link>
+                    );
+                  })}
+                </div>
               </div>
-            </div>
+            ) : null}
           </div>
         </motion.div>
       </motion.div>

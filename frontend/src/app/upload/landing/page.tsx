@@ -1,9 +1,20 @@
 'use client';
 
 import { useState, useRef, useEffect } from 'react';
+import Link from 'next/link';
 import Header from '@/components/Header';
 import ErpGroupsPanel from '@/components/ErpGroupsPanel';
 import HeaderNavPicker from '@/components/HeaderNavPicker';
+import {
+  HomepageCategoriesEditor,
+  BestsellersEditor,
+  VideoLoungeEditor,
+  CollectionsAdminEditor,
+  CuratedStylesAdminEditor,
+  TestimonialsHeaderEditor,
+  PromiseAdminEditor,
+  FooterAdminEditor,
+} from '@/components/admin/LandingSectionEditors';
 import {
   TESTIMONIAL_REVIEWS,
   CURATED_STYLES_CARDS,
@@ -205,17 +216,14 @@ function SectionVisibility() {
   if (!config) return null;
 
   const sections = [
-    { key: 'hideHero', label: 'Hero Section' },
-    { key: 'hideCategories', label: 'Silver Categories' },
-    { key: 'hideOffers', label: 'Offers Carousel' },
-    { key: 'hideCollections', label: 'Latest Collections' },
-    { key: 'hideCurated', label: 'Curated Styles' },
-    { key: 'hideDesignLed', label: 'Design Led' },
-    { key: 'hideBanner', label: 'Standalone Banner' },
+    { key: 'hideHero', label: 'Hero Banner' },
+    { key: 'hideCategories', label: 'Shop By Category' },
+    { key: 'hideOffers', label: 'Most Coveted Bestsellers' },
+    { key: 'hideBanner', label: 'Video Shopping Lounge' },
+    { key: 'hideCollections', label: 'Curated Collections' },
+    { key: 'hideCurated', label: 'Curated Styles & Gift Banner' },
     { key: 'hideTestimonials', label: 'Testimonials' },
-    { key: 'hideAbout', label: 'About Company' },
-    { key: 'hidePromise', label: 'Sreshta Promise' },
-    { key: 'hideSilverPlan', label: 'Silver Offer Plan Banner' }
+    { key: 'hidePromise', label: 'Sreshta Royal Promise' },
   ];
 
   return (
@@ -327,6 +335,17 @@ export default function UploadPage() {
   const [heroMsg, setHeroMsg] = useState('');
   const heroInputRef = useRef<HTMLInputElement>(null);
   const [, setHeroLoading] = useState(true);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const [siteMeta, setSiteMeta] = useState<Record<string, any>>({});
+
+  useEffect(() => {
+    fetch('/api/site/landing/content', { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : {}))
+      .then((data) => {
+        if (data && typeof data === 'object') setSiteMeta(data);
+      })
+      .catch(() => {});
+  }, []);
 
   // Lumière Hero Text States
   const [tagline, setTagline] = useState('TIMELESS ELEGANCE. MODERN YOU.');
@@ -452,6 +471,32 @@ export default function UploadPage() {
       <Header />
 
       <div className="max-w-[1600px] mx-auto px-4 sm:px-8 py-8 sm:py-12 space-y-12 sm:space-y-20">
+
+        <div className="flex flex-wrap items-center justify-between gap-4 bg-white p-5 rounded-2xl border border-gray-200/80 shadow-sm">
+          <div>
+            <h1 className="text-lg font-display font-bold text-navy uppercase tracking-wider">
+              Storefront Visual & Copy Admin
+            </h1>
+            <p className="text-xs text-gray-500 mt-0.5">
+              Edit every heading, paragraph, photo, price badge, category card, and linked product on your site.
+            </p>
+          </div>
+          <div className="flex items-center gap-3 flex-wrap">
+            <Link
+              href="/upload/jewellery"
+              className="px-4 py-2 rounded-full bg-navy text-white text-xs font-bold uppercase tracking-wider hover:bg-navy/90 transition-colors"
+            >
+              Manage Products & Categories →
+            </Link>
+            <Link
+              href="/"
+              target="_blank"
+              className="px-4 py-2 rounded-full border border-gray-200 text-navy text-xs font-bold uppercase tracking-wider hover:bg-gray-50 transition-colors"
+            >
+              Preview Live Homepage ↗
+            </Link>
+          </div>
+        </div>
 
         <BrandAssets />
 
@@ -700,38 +745,54 @@ export default function UploadPage() {
           </div>
         </section>
 
-        {/* ── SILVER / HOMEPAGE CATEGORIES (ERP groups) ── */}
+        {/* ── SHOP BY CATEGORY (Full Create/Edit/Delete + Filters + Link Products) ── */}
+        <HomepageCategoriesEditor initial={siteMeta?.homepage_categories} />
+
+        {/* ── CATALOG GROUP TILE IMAGE OVERRIDES ── */}
         <ErpGroupsPanel
-          title="Silver Categories"
-          description="Homepage category grid uses live ERP inventory groups. Images are mapped on the storefront; manage stock in Octis ERP."
+          title="Catalog Group Default Tile Images"
+          description="Fallback category images automatically used on listing pages and when Shop By Category syncs from catalog."
         />
 
-        {/* ── SILVER OFFER PLAN ── */}
-        <PlanEditor type="silver" />
+        {/* ── MOST COVETED BESTSELLERS ── */}
+        <BestsellersEditor initial={siteMeta?.bestsellers} />
 
-        {/* ── OFFERS CAROUSEL ── */}
-        <OffersEditor />
+        {/* ── LIVE VIDEO SHOPPING LOUNGE ── */}
+        <VideoLoungeEditor
+          initial={siteMeta?.video_lounge}
+          legacyBanner={
+            siteMeta?.standaloneBanner?.banner ||
+            siteMeta?.standaloneBanner?.url ||
+            siteMeta?.standaloneBanner?.filename
+          }
+        />
 
-        {/* ── LATEST COLLECTIONS ── */}
-        <CollectionsEditor />
+        {/* ── CURATED JEWELLERY COLLECTIONS ── */}
+        <CollectionsAdminEditor
+          initial={siteMeta?.collections_config}
+          legacyImages={siteMeta?.collections || []}
+          legacyBtnLink={siteMeta?.collectionsBtnLink}
+        />
 
-        {/* ── CURATED STYLES ── */}
-        <CuratedStylesEditor />
+        {/* ── CURATED STYLES & GIFT BUDGET BANNER ── */}
+        <CuratedStylesAdminEditor
+          initial={siteMeta?.curated_config}
+          legacySlots={siteMeta?.curatedSlots || []}
+          legacyTitles={siteMeta?.curatedTitles || []}
+        />
 
-        {/* ── DESIGN LED ── */}
-        <DesignLedEditor />
-
-        {/* ── STANDALONE BANNER ── */}
-        <StandaloneBannerEditor />
-
-        {/* ── TESTIMONIALS ── */}
+        {/* ── TESTIMONIALS HEADER + REVIEW CARDS ── */}
+        <TestimonialsHeaderEditor initial={siteMeta?.testimonials_header} />
         <TestimonialsEditor />
 
-        {/* ── ABOUT COMPANY ── */}
-        <AboutEditor />
+        {/* ── SRESHTA ROYAL PROMISE ── */}
+        <PromiseAdminEditor
+          initial={siteMeta?.promise_config}
+          legacyLabels={siteMeta?.promise}
+        />
 
-        {/* ── SRESHTA PROMISE ── */}
-        <PromiseEditor />
+        {/* ── FOOTER COPY & COPYRIGHT ── */}
+        <FooterAdminEditor initial={siteMeta?.footer_config} />
 
         {/* ── HEADER NAV — pick up to 8 ERP groups for storefront tabs ── */}
         <HeaderNavPicker />

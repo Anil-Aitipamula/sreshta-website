@@ -63,6 +63,15 @@ export async function setContent(key: string, data: unknown): Promise<void> {
   }
 }
 
+export async function deleteContent(key: string): Promise<void> {
+  await db.delete(siteContent).where(eq(siteContent.key, key));
+  delete contentCache[key];
+  delete keyLoadedAt[key];
+  if (allLoadedAt > 0) {
+    allLoadedAt = 0;
+  }
+}
+
 export async function getAllContent(): Promise<Record<string, unknown>> {
   const now = Date.now();
   if (now - allLoadedAt < CACHE_TTL_MS && Object.keys(contentCache).length > 0) {

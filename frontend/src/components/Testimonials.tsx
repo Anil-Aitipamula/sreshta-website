@@ -1,9 +1,12 @@
 'use client';
 
 import { useRef, useState, useEffect } from 'react';
-import { motion } from 'framer-motion';
 import { TESTIMONIAL_REVIEWS } from '@/lib/data';
 import { cmsSrc } from '@/lib/cmsAsset';
+import {
+  DEFAULT_TESTIMONIALS_HEADER,
+  type TestimonialsHeaderConfig,
+} from '@/lib/landingSections';
 
 interface Props {
   live?: {
@@ -11,24 +14,32 @@ interface Props {
     names: (string | null)[];
     texts: (string | null)[];
   };
+  headerConfig?: Partial<TestimonialsHeaderConfig> | null;
 }
 
-export default function Testimonials({ live }: Props) {
+export default function Testimonials({ live, headerConfig }: Props) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const [scrollProgress, setScrollProgress] = useState(0);
 
+  const header = { ...DEFAULT_TESTIMONIALS_HEADER, ...(headerConfig || {}) };
   const liveImages = live?.images || [];
   const liveNames = live?.names || [];
   const liveTexts = live?.texts || [];
 
-  const count = Math.max(liveNames.length, TESTIMONIAL_REVIEWS.length);
+  const count = liveNames.length > 0 ? Math.max(liveNames.length, liveTexts.length) : TESTIMONIAL_REVIEWS.length;
+
   const items = Array.from({ length: count })
     .map((_, i) => {
       const d = TESTIMONIAL_REVIEWS[i];
       return {
-        name: liveNames[i] || d?.name || 'Sreshta Customer',
-        text: liveTexts[i] || d?.text || 'Exquisite craftsmanship and pure authentic quality. Loved the personal video consultation on WhatsApp!',
-        img: liveImages[i] ? cmsSrc(liveImages[i]) : d?.img || '/images/category/silver_image.png',
+        name: liveNames[i] ?? d?.name ?? 'Sreshta Customer',
+        text:
+          liveTexts[i] ??
+          d?.text ??
+          'Exquisite craftsmanship and pure authentic quality. Loved the personal video consultation on WhatsApp!',
+        img: liveImages[i]
+          ? cmsSrc(liveImages[i])
+          : d?.img || '/images/category/silver_image.png',
       };
     })
     .filter((it) => it.name || it.text);
@@ -36,6 +47,10 @@ export default function Testimonials({ live }: Props) {
   const handleScroll = () => {
     if (!scrollRef.current) return;
     const { scrollLeft, scrollWidth, clientWidth } = scrollRef.current;
+    if (scrollWidth <= clientWidth) {
+      setScrollProgress(0);
+      return;
+    }
     const progress = (scrollLeft / (scrollWidth - clientWidth)) * 100;
     setScrollProgress(progress);
   };
@@ -46,21 +61,27 @@ export default function Testimonials({ live }: Props) {
     return () => window.removeEventListener('resize', handleScroll);
   }, []);
 
+  void scrollProgress;
+
   return (
     <section className="bg-[#fcfbf9] py-12 sm:py-16 overflow-hidden border-b border-gray-100">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         {/* Header */}
         <div className="text-center max-w-2xl mx-auto mb-10">
-          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#bb984d]/10 border border-[#bb984d]/30 text-[#bb984d] text-xs font-semibold uppercase tracking-wider mb-2">
-            <span>★★★★★</span>
-            <span>4.9 / 5 Rating</span>
-          </div>
+          {header.ratingBadge ? (
+            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#bb984d]/10 border border-[#bb984d]/30 text-[#bb984d] text-xs font-semibold uppercase tracking-wider mb-2">
+              <span>★★★★★</span>
+              <span>{header.ratingBadge}</span>
+            </div>
+          ) : null}
           <h2 className="font-serif text-2xl sm:text-3xl md:text-4xl font-normal text-[#102353] tracking-tight mb-3">
-            Voices of Royal Trust
+            {header.title}
           </h2>
-          <p className="text-gray-500 text-xs sm:text-sm font-normal">
-            Real stories from over 1,200+ patrons and brides across India who celebrate their moments with Sreshta.
-          </p>
+          {header.subtitle ? (
+            <p className="text-gray-500 text-xs sm:text-sm font-normal">
+              {header.subtitle}
+            </p>
+          ) : null}
         </div>
 
         {/* Reviews Carousel */}
@@ -103,7 +124,7 @@ export default function Testimonials({ live }: Props) {
                     {item.name}
                   </h4>
                   <span className="text-[10px] text-[#25D366] font-medium flex items-center gap-1">
-                    <span>✓</span> Verified Customer
+                    <span>✓</span> {header.verifiedLabel || 'Verified Customer'}
                   </span>
                 </div>
               </div>

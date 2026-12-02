@@ -1,8 +1,22 @@
 import { Router } from 'express';
-import { getContent, setContent, getAllContent } from '../lib/content.js';
+import crypto from 'node:crypto';
+import { getContent, setContent, getAllContent, deleteContent } from '../lib/content.js';
 import { requireAdmin } from '../lib/customerAuth.js';
+import { upload } from '../lib/upload.js';
+import { storeCmsUpload } from '../lib/objectStorage.js';
 
 const router = Router();
+
+const ALLOWED_SECTION_KEYS = new Set([
+  'homepage_categories',
+  'bestsellers',
+  'collections_config',
+  'curated_config',
+  'video_lounge',
+  'testimonials_header',
+  'promise_config',
+  'footer_config',
+]);
 
 export interface LandingVisibilityConfig {
   hideHero: boolean;
@@ -76,6 +90,55 @@ router.put('/promise', requireAdmin, async (req, res) => {
   } catch (err) {
     console.error('[landingConfig] PUT promise Error:', err);
     res.status(500).json({ error: 'Failed to update promise' });
+  }
+});
+
+// POST /media (upload any CMS section image and get { filename, url })
+router.post('/media', requireAdmin, upload.single('file'), async (req, res) => {
+  try {
+    if (!req.file) {
+      return res.status(400).json({ error: 'No image file provided' });
+    }
+    const prefix = String(req.body?.prefix || 'cms')
+      .toLowerCase()
+      .replace(/[^a-z0-9_-]/g, '')
+      .slice(0, 32) || 'cms';
+    const uid = crypto.randomBytes(6).toString('hex');
+    const stored = await storeCmsUpload(req.file, `landing/${prefix}-${Date.now()}-${uid}`);
+    res.json({ success: true, filename: stored.filename, url: stored.url });
+  } catch (err) {
+    console.error('[landingConfig] POST media Error:', err);
+    res.status(500).json({ error: 'Failed to upload image' });
+  }
+});
+
+// PUT /section/:key (save full structured CMS config for any homepage section)
+router.put('/section/:key', requireAdmin, async (req, res) => {
+  try {
+    const key = String(req.params.key || '').trim();
+    if (!ALLOWED_SECTION_KEYS.has(key)) {
+      return res.status(400).json({ error: `Unsupported landing section key: ${key}` });
+    }
+    await setContent(key, req.body);
+    res.json({ success: true, key, data: req.body });
+  } catch (err) {
+    console.error('[landingConfig] PUT section Error:', err);
+    res.status(500).json({ error: 'Failed to update section content' });
+  }
+});
+
+// DELETE /section/:key (reset section back to default)
+router.delete('/section/:key', requireAdmin, async (req, res) => {
+  try {
+    const key = String(req.params.key || '').trim();
+    if (!ALLOWED_SECTION_KEYS.has(key)) {
+      return res.status(400).json({ error: `Unsupported landing section key: ${key}` });
+    }
+    await deleteContent(key);
+    res.json({ success: true, key });
+  } catch (err) {
+    console.error('[landingConfig] DELETE section Error:', err);
+    res.status(500).json({ error: 'Failed to reset section content' });
   }
 });
 

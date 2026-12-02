@@ -1,9 +1,8 @@
 'use client';
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useContactInfo } from '@/lib/contact';
-
-// Simple SVG Icons
+import { DEFAULT_FOOTER_CONFIG, type FooterConfig } from '@/lib/landingSections';
 
 const MailIcon = () => (
   <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -26,26 +25,52 @@ const InstagramIcon = () => (
 
 const YouTubeIcon = () => (
   <svg className="w-5 h-5 text-navy" viewBox="0 0 24 24" fill="currentColor">
-    <path d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.5 12 3.5 12 3.5s-7.505 0-9.377.55a3.016 3.016 0 0 0-2.122 2.136C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.55 9.376.55 9.376.55s7.505 0 9.377-.55a3.016 3.016 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z"/>
+    <path d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.5 12 3.5 12 3.5s-7.505 0-9.377.55a3.016 3.016 0 0 0-2.122 2.136C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.55 9.376.55 9.376.55s7.505 0 9.377-.55a3.016 3.016 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z" />
   </svg>
 );
 
-// Payment Icons
-
-
-export default function Footer() {
+export default function Footer({ initialConfig }: { initialConfig?: Partial<FooterConfig> | null } = {}) {
   const { whatsapp, email, instagram, youtube } = useContactInfo();
+  const [cfg, setCfg] = useState<FooterConfig>(() => ({
+    ...DEFAULT_FOOTER_CONFIG,
+    ...(initialConfig || {}),
+  }));
+
+  useEffect(() => {
+    if (initialConfig) {
+      setCfg({ ...DEFAULT_FOOTER_CONFIG, ...initialConfig });
+      return;
+    }
+    let cancelled = false;
+    fetch('/api/site/landing/content', { cache: 'no-store' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!cancelled && data?.footer_config && typeof data.footer_config === 'object') {
+          setCfg({ ...DEFAULT_FOOTER_CONFIG, ...data.footer_config });
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   return (
     <footer className="bg-navy text-white pt-12 sm:pt-16 pb-8 font-sans overflow-x-clip w-full max-w-[100vw]">
       <div className="max-w-[1400px] mx-auto px-4 sm:px-6 xl:px-12">
         {/* Top Section */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-x-8 gap-y-12">
-          
           {/* Column 1 */}
           <div>
-            <h3 className="font-bold text-white mb-5 text-[13px] tracking-wider font-display uppercase">CUSTOMER DELIGHT</h3>
+            <h3 className="font-bold text-white mb-5 text-[13px] tracking-wider font-display uppercase">
+              {cfg.col1Title}
+            </h3>
             <ul className="space-y-3 text-[13px] text-gray-300">
-              <li><Link href="/contact-us" className="hover:text-white transition-colors">Contact Us</Link></li>
+              <li>
+                <Link href="/contact-us" className="hover:text-white transition-colors">
+                  {cfg.contactLabel}
+                </Link>
+              </li>
               <li className="flex items-center gap-2">
                 <MailIcon />
                 <span className="break-all">{email}</span>
@@ -55,61 +80,94 @@ export default function Footer() {
 
           {/* Column 2 */}
           <div>
-            <h3 className="font-bold text-white mb-5 text-[13px] tracking-wider font-display uppercase">POLICIES</h3>
+            <h3 className="font-bold text-white mb-5 text-[13px] tracking-wider font-display uppercase">
+              {cfg.col2Title}
+            </h3>
             <ul className="space-y-3 text-[13px] text-gray-300">
-              <li><Link href="/privacy-policy" className="hover:text-white transition-colors">Privacy Policy</Link></li>
-              <li><Link href="/terms-conditions" className="hover:text-white transition-colors">Terms & Conditions</Link></li>
+              <li>
+                <Link href="/privacy-policy" className="hover:text-white transition-colors">
+                  {cfg.privacyLabel}
+                </Link>
+              </li>
+              <li>
+                <Link href="/terms-conditions" className="hover:text-white transition-colors">
+                  {cfg.termsLabel}
+                </Link>
+              </li>
             </ul>
           </div>
 
           {/* Column 3 */}
           <div>
-            <h3 className="font-bold text-white mb-5 text-[13px] tracking-wider font-display uppercase">ABOUT US</h3>
+            <h3 className="font-bold text-white mb-5 text-[13px] tracking-wider font-display uppercase">
+              {cfg.col3Title}
+            </h3>
             <ul className="space-y-3 mb-10 text-[13px] text-gray-300">
-              <li><Link href="/about-us" className="hover:text-white transition-colors">About Us</Link></li>
+              <li>
+                <Link href="/about-us" className="hover:text-white transition-colors">
+                  {cfg.aboutLabel}
+                </Link>
+              </li>
             </ul>
 
-            <h3 className="font-bold text-white mb-5 text-[13px] tracking-wider font-display uppercase">SHOP WITH CONFIDENCE</h3>
+            <h3 className="font-bold text-white mb-5 text-[13px] tracking-wider font-display uppercase">
+              {cfg.col4Title}
+            </h3>
             <ul className="space-y-3 text-[13px] text-gray-300">
-              <li><Link href="/testimonials" className="hover:text-white transition-colors">Testimonials</Link></li>
+              <li>
+                <Link href="/testimonials" className="hover:text-white transition-colors">
+                  {cfg.testimonialsLabel}
+                </Link>
+              </li>
             </ul>
           </div>
-
-
         </div>
 
         {/* Bottom Divider */}
-        <div className="w-full h-px bg-white/10 mt-16 mb-8"></div>
+        <div className="w-full h-px bg-white/10 mt-16 mb-8" />
 
         {/* Bottom Section */}
         <div className="flex flex-col md:flex-row items-center justify-between gap-6 text-center md:text-left">
-          
           {/* Socials */}
           <div className="flex items-center gap-4">
-            <span className="text-[13px] text-gray-300">Follow us on</span>
+            <span className="text-[13px] text-gray-300">{cfg.followLabel}</span>
             <div className="flex gap-4">
-              <a href={`https://wa.me/${whatsapp.replace(/[^0-9]/g, '')}`} aria-label="WhatsApp" className="w-8 h-8 rounded-full bg-white flex items-center justify-center hover:bg-gray-200 transition-colors">
+              <a
+                href={`https://wa.me/${whatsapp.replace(/[^0-9]/g, '')}`}
+                aria-label="WhatsApp"
+                className="w-8 h-8 rounded-full bg-white flex items-center justify-center hover:bg-gray-200 transition-colors"
+              >
                 <WhatsAppIcon />
               </a>
-              {instagram && (
-                <a href={instagram} target="_blank" rel="noopener noreferrer" aria-label="Instagram" className="w-8 h-8 rounded-full bg-white flex items-center justify-center hover:bg-gray-200 transition-colors">
+              {instagram ? (
+                <a
+                  href={instagram}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label="Instagram"
+                  className="w-8 h-8 rounded-full bg-white flex items-center justify-center hover:bg-gray-200 transition-colors"
+                >
                   <InstagramIcon />
                 </a>
-              )}
-              {youtube && (
-                <a href={youtube} target="_blank" rel="noopener noreferrer" aria-label="YouTube" className="w-8 h-8 rounded-full bg-white flex items-center justify-center hover:bg-gray-200 transition-colors">
+              ) : null}
+              {youtube ? (
+                <a
+                  href={youtube}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label="YouTube"
+                  className="w-8 h-8 rounded-full bg-white flex items-center justify-center hover:bg-gray-200 transition-colors"
+                >
                   <YouTubeIcon />
                 </a>
-              )}
+              ) : null}
             </div>
           </div>
 
-
           {/* Copyright */}
           <div className="text-center md:text-right">
-            <p className="text-[12px] text-gray-400">© 2026 Shivam Workshop. All Rights Reserved.</p>
+            <p className="text-[12px] text-gray-400">{cfg.copyrightText}</p>
           </div>
-
         </div>
       </div>
     </footer>

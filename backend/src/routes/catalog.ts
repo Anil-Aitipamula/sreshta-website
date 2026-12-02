@@ -94,6 +94,7 @@ type CatalogScope = {
   purity?: string;
   metal_type?: string;
   search?: string;
+  tags?: string[];
   hasImage?: boolean;
   priceMin?: number;
   priceMax?: number;
@@ -155,6 +156,17 @@ async function buildCatalogConditions(scope: CatalogScope, omit?: FacetOmit) {
         ilike(cachedCatalogItems.tagNumber, `%${searchTerm}%`),
       ),
     );
+  }
+  if (scope.tags && scope.tags.length > 0) {
+    const tagMatchers = scope.tags
+      .map((tag) => String(tag || '').trim())
+      .filter(Boolean)
+      .map((tag) => ilike(cachedCatalogItems.tagNumber, tag));
+    if (tagMatchers.length === 1) {
+      conditions.push(tagMatchers[0]);
+    } else if (tagMatchers.length > 1) {
+      conditions.push(or(...tagMatchers));
+    }
   }
   return conditions.length ? and(...conditions) : undefined;
 }
@@ -324,6 +336,7 @@ router.get('/', async (req: Request, res: Response) => {
       'limit',
       'offset',
       'search',
+      'tags',
       'type',
       'group',
       'article',
@@ -337,6 +350,7 @@ router.get('/', async (req: Request, res: Response) => {
     ]);
 
     const searchTerm = String(query.search || '').trim().toLowerCase();
+    const tags = splitList(query.tags || '');
     const originalLimit = Number(query.limit) || 48;
     const originalOffset = Number(query.offset) || 0;
     const sort = String(query.sort || '').trim().toLowerCase();
@@ -353,6 +367,7 @@ router.get('/', async (req: Request, res: Response) => {
       purity: query.purity,
       metal_type: query.metal_type,
       search: searchTerm,
+      tags,
       hasImage: req.query.has_image === 'true',
       priceMin,
       priceMax,

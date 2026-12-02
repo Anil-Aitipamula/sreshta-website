@@ -32,6 +32,10 @@ interface Props {
   article?: string;
   /** Free-text search from ?search= */
   search?: string;
+  /** Curated product tag list from ?tags=TAG1,TAG2 */
+  tags?: string;
+  /** Optional curated collection heading from ?collection=... */
+  collectionTitle?: string;
   /** Minimum price from ?price_min= */
   priceMin?: number;
   /** Maximum price from ?price_max= */
@@ -383,12 +387,14 @@ function listingCacheKey(
   active: ActiveFilters,
   audience?: string,
   search?: string,
+  tags?: string,
   page?: number,
 ) {
   return JSON.stringify({
     category: category || '',
     audience: audience || '',
     search: search || '',
+    tags: tags || '',
     type: active.type || '',
     group: active.group || '',
     articles: active.articles.map(articleKey).sort(),
@@ -429,10 +435,21 @@ function readInitialListing(category?: string, audience?: string, search?: strin
   };
 }
 
-export default function JewelleryListing({ category, audience, article, search, priceMin, priceMax }: Props) {
+export default function JewelleryListing({
+  category,
+  audience,
+  article,
+  search,
+  tags,
+  collectionTitle,
+  priceMin,
+  priceMax,
+}: Props) {
   const audienceType = normalizeAudience(audience);
   const articleName = String(article || '').trim();
   const searchTerm = String(search || '').trim();
+  const tagsTerm = String(tags || '').trim();
+  const collectionHeading = String(collectionTitle || '').trim();
   const [active, setActive] = useState<ActiveFilters>(() => {
     let initialSort = '';
     if (typeof window !== 'undefined') {
@@ -447,7 +464,7 @@ export default function JewelleryListing({ category, audience, article, search, 
     };
   });
   const [page, setPage] = useState(1);
-  const cacheKey = listingCacheKey(category, active, audienceType, searchTerm, page);
+  const cacheKey = listingCacheKey(category, active, audienceType, searchTerm, tagsTerm, page);
   const [boot] = useState(() => readInitialListing(category, audienceType, searchTerm));
 
   const [items, setItems] = useState<CatalogItem[]>(boot.items);
@@ -472,7 +489,7 @@ export default function JewelleryListing({ category, audience, article, search, 
       hasImage: prev.hasImage,
     }));
     setPage(1);
-  }, [category, audienceType, articleName, searchTerm]);
+  }, [category, audienceType, articleName, searchTerm, tagsTerm]);
 
   // Keep article filter in sync when arriving from header mega-menu links
   useEffect(() => {
@@ -535,12 +552,13 @@ export default function JewelleryListing({ category, audience, article, search, 
     if (active.priceMax !== undefined) params.price_max = active.priceMax;
     if (active.hasImage) params.has_image = 'true';
     if (searchTerm) params.search = searchTerm;
+    if (tagsTerm) params.tags = tagsTerm;
     return params;
-  }, [active, category, audienceType, searchTerm, page]);
+  }, [active, category, audienceType, searchTerm, tagsTerm, page]);
 
   const load = useCallback(async () => {
     const requestId = ++requestIdRef.current;
-    const key = listingCacheKey(category, active, audienceType, searchTerm, page);
+    const key = listingCacheKey(category, active, audienceType, searchTerm, tagsTerm, page);
     const hit = readListingCache(key);
 
     // Soft revisit: show cache immediately, refresh in background
@@ -604,7 +622,7 @@ export default function JewelleryListing({ category, audience, article, search, 
         setInitialLoading(false);
       }
     }
-  }, [queryParams, active, category, audienceType, searchTerm, page]);
+  }, [queryParams, active, category, audienceType, searchTerm, tagsTerm, page]);
 
   useEffect(() => {
     load();
@@ -645,6 +663,28 @@ export default function JewelleryListing({ category, audience, article, search, 
               className="inline-flex items-center gap-1.5 text-xs font-bold text-white bg-coral hover:bg-coralDark px-3.5 py-1.5 rounded-full transition-all shadow-sm"
             >
               <span>✕ Clear Search</span>
+            </Link>
+          </div>
+        ) : null}
+
+        {!searchTerm && (tagsTerm || collectionHeading) ? (
+          <div className="mb-6 flex flex-wrap items-center justify-between gap-3 bg-white p-4 rounded-xl border border-[#e7dfd3] shadow-sm">
+            <div className="flex items-center gap-2.5 flex-wrap">
+              <span className="text-[11px] uppercase tracking-[0.2em] text-[#b8860b] font-semibold">
+                Curated Selection
+              </span>
+              <span className="font-domine font-bold text-[#032C5E] text-[18px]">
+                {collectionHeading || 'Selected Pieces'}
+              </span>
+              <span className="text-gray-400 text-sm font-medium">
+                ({total} {total === 1 ? 'item' : 'items'})
+              </span>
+            </div>
+            <Link
+              href="/jewellery"
+              className="inline-flex items-center gap-1.5 text-xs font-bold text-[#032C5E] bg-[#f8f5f0] hover:bg-[#efe9df] px-3.5 py-1.5 rounded-full border border-[#dfd5c5] transition-all"
+            >
+              <span>View All Jewellery</span>
             </Link>
           </div>
         ) : null}
